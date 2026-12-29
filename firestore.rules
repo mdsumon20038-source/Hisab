@@ -1,0 +1,125 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global safety net: default deny everything
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidShopProfile(data, userId) {
+      return data.userId == userId &&
+        data.pharmacyName is string && data.pharmacyName.size() >= 1 && data.pharmacyName.size() <= 120 &&
+        data.ownerName is string && data.ownerName.size() >= 1 && data.ownerName.size() <= 120 &&
+        (!('address' in data) || (data.address is string && data.address.size() <= 300)) &&
+        (!('mobile' in data) || (data.mobile is string && data.mobile.size() <= 30)) &&
+        (!('email' in data) || (data.email is string && data.email.size() <= 120)) &&
+        data.currency is string && data.currency.size() >= 1 && data.currency.size() <= 10 &&
+        data.language in ['bn', 'en'] &&
+        (!('openingDate' in data) || (data.openingDate is string && data.openingDate.size() <= 20)) &&
+        data.setupDone is bool &&
+        data.createdAt is timestamp && data.createdAt <= request.time &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidSyncRecord(data, userId) {
+      return data.userId == userId &&
+        data.entityType is string && data.entityType in [
+          'medicine', 'batch', 'purchase', 'invoice', 'customer',
+          'supplier', 'expense', 'return', 'reminder', 'employee', 'audit'
+        ] &&
+        data.localId is string && data.localId.size() >= 1 && data.localId.size() <= 128 &&
+        data.title is string && data.title.size() <= 200 &&
+        data.dataJson is string && data.dataJson.size() <= 200000 &&
+        data.deleted is bool &&
+        data.createdAt is timestamp && data.createdAt <= request.time &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidBackupSnapshot(data, userId) {
+      return data.userId == userId &&
+        data.label is string && data.label.size() >= 1 && data.label.size() <= 120 &&
+        data.itemCount is int && data.itemCount >= 0 && data.itemCount <= 1000000 &&
+        data.medicineCount is int && data.medicineCount >= 0 && data.medicineCount <= 500000 &&
+        data.invoiceCount is int && data.invoiceCount >= 0 && data.invoiceCount <= 500000 &&
+        data.sizeBytes is int && data.sizeBytes >= 0 && data.sizeBytes <= 10000000 &&
+        data.payloadJson is string && data.payloadJson.size() <= 800000 &&
+        data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    match /users/{userId} {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow list: if false;
+
+      allow create: if isOwner(userId) &&
+        isValidId(userId) &&
+        incoming().keys().hasAll(['userId', 'pharmacyName', 'ownerName', 'currency', 'language', 'setupDone', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['userId', 'pharmacyName', 'ownerName', 'address', 'mobile', 'email', 'currency', 'language', 'openingDate', 'setupDone', 'createdAt', 'updatedAt']) &&
+        isValidShopProfile(incoming(), userId);
+
+      allow update: if isOwner(userId) &&
+        isValidId(userId) &&
+        isValidShopProfile(incoming(), userId) &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['pharmacyName', 'ownerName', 'address', 'mobile', 'email', 'currency', 'language', 'openingDate', 'setupDone', 'updatedAt']);
+
+      allow delete: if false;
+
+      match /records/{recordId} {
+        allow get: if isOwner(userId) && isValidId(recordId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+          isValidId(recordId) &&
+          incoming().keys().hasAll(['userId', 'entityType', 'localId', 'title', 'dataJson', 'deleted', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['userId', 'entityType', 'localId', 'title', 'dataJson', 'deleted', 'createdAt', 'updatedAt']) &&
+          isValidSyncRecord(incoming(), userId);
+
+        allow update: if isOwner(userId) &&
+          isValidId(recordId) &&
+          isValidSyncRecord(incoming(), userId) &&
+          incoming().userId == existing().userId &&
+          incoming().entityType == existing().entityType &&
+          incoming().localId == existing().localId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['title', 'dataJson', 'deleted', 'updatedAt']);
+
+        allow delete: if isOwner(userId) && isValidId(recordId);
+      }
+
+      match /backups/{backupId} {
+        allow get: if isOwner(userId) && isValidId(backupId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+          isValidId(backupId) &&
+          incoming().keys().hasAll(['userId', 'label', 'itemCount', 'medicineCount', 'invoiceCount', 'sizeBytes', 'payloadJson', 'createdAt']) &&
+          incoming().keys().hasOnly(['userId', 'label', 'itemCount', 'medicineCount', 'invoiceCount', 'sizeBytes', 'payloadJson', 'createdAt']) &&
+          isValidBackupSnapshot(incoming(), userId);
+
+        allow update: if false;
+        allow delete: if isOwner(userId) && isValidId(backupId);
+      }
+    }
+  }
+}

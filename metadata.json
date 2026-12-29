@@ -1,0 +1,6 @@
+{
+  "name": "Pharmacy Smart Manager",
+  "description": "Offline-first Bangla & English pharmacy POS, FEFO batch & expiry alerts, purchase, supplier, customer due, and cloud backup manager for pharmacies in Bangladesh.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

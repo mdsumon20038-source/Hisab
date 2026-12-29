@@ -1,0 +1,70 @@
+{
+  "entities": {
+    "ShopProfile": {
+      "title": "ShopProfile",
+      "description": "Pharmacy shop profile and owner configuration synced per authenticated owner.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID of the owner." },
+        "pharmacyName": { "type": "string", "description": "Pharmacy display name." },
+        "ownerName": { "type": "string", "description": "Owner full name." },
+        "address": { "type": "string", "description": "Shop address." },
+        "mobile": { "type": "string", "description": "Shop mobile number." },
+        "email": { "type": "string", "description": "Optional shop email." },
+        "currency": { "type": "string", "description": "ISO currency code, default BDT." },
+        "language": { "type": "string", "enum": ["bn", "en"], "description": "Preferred UI language." },
+        "openingDate": { "type": "string", "description": "Business opening date YYYY-MM-DD." },
+        "setupDone": { "type": "boolean", "description": "Whether first-time wizard completed." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Must be FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Must be FieldValue.serverTimestamp()." }
+      },
+      "required": ["userId", "pharmacyName", "ownerName", "currency", "language", "setupDone", "createdAt", "updatedAt"]
+    },
+    "BackupSnapshot": {
+      "title": "BackupSnapshot",
+      "description": "Cloud backup metadata snapshot created by the pharmacy owner.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "label": { "type": "string" },
+        "itemCount": { "type": "integer" },
+        "medicineCount": { "type": "integer" },
+        "invoiceCount": { "type": "integer" },
+        "sizeBytes": { "type": "integer" },
+        "payloadJson": { "type": "string", "description": "Chunked or compact snapshot summary JSON." },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "label", "itemCount", "medicineCount", "invoiceCount", "sizeBytes", "payloadJson", "createdAt"]
+    },
+    "SyncRecord": {
+      "title": "SyncRecord",
+      "description": "Generic owner-scoped pharmacy entity record synced from Room (medicines, batches, invoices, customers, suppliers, purchases, expenses, returns, reminders, audit logs).",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "entityType": { "type": "string" },
+        "localId": { "type": "string" },
+        "title": { "type": "string" },
+        "dataJson": { "type": "string" },
+        "deleted": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "entityType", "localId", "title", "dataJson", "deleted", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/ShopProfile" },
+      "description": "Owner shop profile and setup metadata."
+    },
+    "/users/{userId}/records/{recordId}": {
+      "schema": { "$ref": "#/entities/SyncRecord" },
+      "description": "Offline-first synced records scoped strictly to owner UID."
+    },
+    "/users/{userId}/backups/{backupId}": {
+      "schema": { "$ref": "#/entities/BackupSnapshot" },
+      "description": "Cloud backup snapshots owned by the authenticated user."
+    }
+  }
+}
